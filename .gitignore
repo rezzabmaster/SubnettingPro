@@ -1,0 +1,6 @@
+.emergent/
+.gitconfig
+*.cache
+node_modules/
+.metro-cache/
+*.zip

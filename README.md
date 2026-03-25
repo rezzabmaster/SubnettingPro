@@ -1,22 +1,24 @@
-# Subnetting Pro
+# SubnettingPro
 
-This repository contains a comprehensive subnetting calculator, allowing users to perform complex subnetting calculations easily. It includes various modes such as Practice, Wildcard, and Calculator.
+A comprehensive subnetting calculator with Practice, Wildcard, and Calculator modes.
 
-## Features
+## Files
 
-- **Practice Mode**: Test your subnetting skills with interactive problems.
-- **Wildcard Mode**: Learn and practice wildcard masks used in networking.
-- **Calculator Mode**: Input an IP address and subnet mask to see detailed information about your network.
-
-## Installation
-
-To run the subnetting calculator locally, follow these steps:
-1. Download and Open `subnettingpro.html` in your web browser.
+| File | Description |
+|------|-------------|
+| `subnettingpro.html` | Main app — open in any browser |
+| `subnetting-pro-web.html` | Web-optimised single-file build |
+| `SubnettingPro.hta` | Windows HTA (double-click to run, no install needed) |
 
 ## Usage
 
-Simply input your values in the provided fields to perform calculations and check results.
+No server needed. Download the file for your platform and open it.
 
-## License
+- **Browser**: open `subnettingpro.html`
+- **Windows**: double-click `SubnettingPro.hta`
 
-This project is licensed under the MIT License.
+## Features
+
+- Practice Mode — test your subnetting skills interactively
+- Wildcard Mode — inverse mask calculations
+- Calculator Mode — full CIDR breakdown
