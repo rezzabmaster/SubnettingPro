@@ -567,51 +567,70 @@
                 var p3 = num & 0xff;
                 return p0 + '.' + p1 + '.' + p2 + '.' + p3;
             },
+
+            isValidIp: function(ip) {
+                if (typeof ip !== 'string') return false;
+                var regex = /^(25[0-5]|2[0-4]\d|1?\d{1,2})\.(25[0-5]|2[0-4]\d|1?\d{1,2})\.(25[0-5]|2[0-4]\d|1?\d{1,2})\.(25[0-5]|2[0-4]\d|1?\d{1,2})$/;
+                return regex.test(ip.replace(/^\s+|\s+$/g, ''));
+            },
             
             cidrToMask: function(cidr) {
-                var mask = ~((1 << (32 - cidr)) - 1);
-                return this.numberToIp(mask >>> 0);
+                cidr = Number(cidr);
+                if (isNaN(cidr) || cidr < 0 || cidr > 32) return null;
+                if (cidr === 0) return '0.0.0.0';
+                var maskNum = (0xFFFFFFFF << (32 - cidr)) >>> 0;
+                return this.numberToIp(maskNum);
             },
             
             cidrToWildcard: function(cidr) {
-                var wildcardNum = (1 << (32 - cidr)) - 1;
-                return this.numberToIp(wildcardNum >>> 0);
+                cidr = Number(cidr);
+                if (isNaN(cidr) || cidr < 0 || cidr > 32) return null;
+                var maskNum = cidr === 0 ? 0 : (0xFFFFFFFF << (32 - cidr)) >>> 0;
+                return this.numberToIp((~maskNum) >>> 0);
             },
             
             getNetworkAddress: function(ip, cidr) {
+                cidr = Number(cidr);
+                if (isNaN(cidr) || cidr < 0 || cidr > 32) return null;
                 var ipNum = this.ipToNumber(ip);
-                var maskNum = ~((1 << (32 - cidr)) - 1) >>> 0;
+                var maskNum = cidr === 0 ? 0 : (0xFFFFFFFF << (32 - cidr)) >>> 0;
                 var networkNum = (ipNum & maskNum) >>> 0;
                 return this.numberToIp(networkNum);
             },
             
             getBroadcastAddress: function(network, cidr) {
+                cidr = Number(cidr);
+                if (isNaN(cidr) || cidr < 0 || cidr > 32) return null;
                 var networkNum = this.ipToNumber(network);
-                var hostBits = 32 - cidr;
-                var broadcastNum = (networkNum | ((1 << hostBits) - 1)) >>> 0;
+                var maskNum = cidr === 0 ? 0 : (0xFFFFFFFF << (32 - cidr)) >>> 0;
+                var broadcastNum = (networkNum | (~maskNum)) >>> 0;
                 return this.numberToIp(broadcastNum);
             },
             
-            getFirstHost: function(network) {
+            getFirstHost: function(network, cidr) {
                 var networkNum = this.ipToNumber(network);
+                if (Number(cidr) >= 31) return this.numberToIp(networkNum);
                 return this.numberToIp((networkNum + 1) >>> 0);
             },
             
-            getLastHost: function(broadcast) {
+            getLastHost: function(broadcast, cidr) {
                 var broadcastNum = this.ipToNumber(broadcast);
+                if (Number(cidr) >= 31) return this.numberToIp(broadcastNum);
                 return this.numberToIp((broadcastNum - 1) >>> 0);
             },
             
             calculateSubnetInfo: function(ip, cidr) {
+                cidr = Number(cidr);
+                if (isNaN(cidr) || cidr < 0 || cidr > 32) return null;
                 var network = this.getNetworkAddress(ip, cidr);
                 var broadcast = this.getBroadcastAddress(network, cidr);
-                var firstHost = this.getFirstHost(network);
-                var lastHost = this.getLastHost(broadcast);
+                var firstHost = this.getFirstHost(network, cidr);
+                var lastHost = this.getLastHost(broadcast, cidr);
                 var mask = this.cidrToMask(cidr);
                 var wildcard = this.cidrToWildcard(cidr);
                 var hostBits = 32 - cidr;
                 var totalHosts = Math.pow(2, hostBits);
-                var usableHosts = Math.max(0, totalHosts - 2);
+                var usableHosts = cidr >= 31 ? (cidr === 31 ? 2 : 1) : Math.max(0, totalHosts - 2);
                 
                 return {
                     network: network,
@@ -767,7 +786,13 @@
             var ip = document.getElementById('calc-ip').value;
             var cidr = parseInt(document.getElementById('calc-cidr').value, 10);
             
-            if (isNaN(cidr) || cidr < 8 || cidr > 30) return;
+            if (!SubnetMath.isValidIp(ip) || isNaN(cidr) || cidr < 0 || cidr > 32) {
+                var ids = ['calc-subnets','calc-hostbits','calc-usable','calc-network','calc-mask','calc-wildcard','calc-first','calc-last','calc-broadcast'];
+                for (var i = 0; i < ids.length; i++) {
+                    document.getElementById(ids[i]).textContent = '—';
+                }
+                return;
+            }
             
             var info = SubnetMath.calculateSubnetInfo(ip, cidr);
             
@@ -788,6 +813,7 @@
         function prevSubnet() {
             var ip = document.getElementById('calc-ip').value;
             var cidr = parseInt(document.getElementById('calc-cidr').value, 10);
+            if (!SubnetMath.isValidIp(ip) || isNaN(cidr) || cidr < 0 || cidr > 32) return;
             var info = SubnetMath.calculateSubnetInfo(ip, cidr);
             var prev = SubnetMath.getPreviousSubnet(info.network, cidr);
             document.getElementById('calc-ip').value = prev;
@@ -797,6 +823,7 @@
         function nextSubnet() {
             var ip = document.getElementById('calc-ip').value;
             var cidr = parseInt(document.getElementById('calc-cidr').value, 10);
+            if (!SubnetMath.isValidIp(ip) || isNaN(cidr) || cidr < 0 || cidr > 32) return;
             var info = SubnetMath.calculateSubnetInfo(ip, cidr);
             var next = SubnetMath.getNextSubnet(info.network, cidr);
             document.getElementById('calc-ip').value = next;
@@ -844,833 +871,7 @@
                   '- Broadcast: Last IP in subnet\n' +
                   '- Wildcard: Inverse of subnet mask');
         }
-        
-        function closeApp() {
-            if (confirm('Exit Subnetting Pro?')) {
-                window.close();
-            }
-        }
-    </script>
-</body>
-</html>
-    
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
-            background: #f9fafb;
-            color: #111827;
-            overflow-x: hidden;
-        }
-        
-        body.dark-mode {
-            background: #1a1a1a;
-            color: #ffffff;
-        }
-        
-        /* Container */
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 20px;
-        }
-        
-        /* Header */
-        .header {
-            background: white;
-            padding: 20px;
-            border-bottom: 2px solid #e5e7eb;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 20px;
-        }
-        
-        body.dark-mode .header {
-            background: #2d2d2d;
-            border-color: #404040;
-        }
-        
-        .header-title {
-            font-size: 24px;
-            font-weight: bold;
-            color: #2563eb;
-        }
-        
-        .header-buttons {
-            display: flex;
-            gap: 10px;
-        }
-        
-        /* Buttons */
-        .btn {
-            padding: 10px 20px;
-            border: none;
-            border-radius: 8px;
-            font-size: 14px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-        
-        .btn-primary {
-            background: #2563eb;
-            color: white;
-        }
-        
-        .btn-primary:hover {
-            background: #1e40af;
-        }
-        
-        .btn-secondary {
-            background: #10b981;
-            color: white;
-        }
-        
-        .btn-secondary:hover {
-            background: #059669;
-        }
-        
-        .btn-outline {
-            background: transparent;
-            border: 2px solid #d1d5db;
-            color: #374151;
-        }
-        
-        body.dark-mode .btn-outline {
-            border-color: #404040;
-            color: #d1d5db;
-        }
-        
-        .btn-outline:hover {
-            background: #f3f4f6;
-        }
-        
-        body.dark-mode .btn-outline:hover {
-            background: #404040;
-        }
-        
-        /* Tabs */
-        .tabs {
-            background: white;
-            border-bottom: 2px solid #e5e7eb;
-            margin-bottom: 20px;
-            display: flex;
-            gap: 20px;
-            padding: 0 20px;
-        }
-        
-        body.dark-mode .tabs {
-            background: #2d2d2d;
-            border-color: #404040;
-        }
-        
-        .tab {
-            padding: 15px 20px;
-            cursor: pointer;
-            border-bottom: 3px solid transparent;
-            color: #6b7280;
-            font-weight: 600;
-            transition: all 0.2s;
-        }
-        
-        .tab:hover {
-            color: #2563eb;
-        }
-        
-        .tab.active {
-            color: #2563eb;
-            border-bottom-color: #2563eb;
-        }
-        
-        /* Card */
-        .card {
-            background: white;
-            padding: 30px;
-            border-radius: 12px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-            margin-bottom: 20px;
-        }
-        
-        body.dark-mode .card {
-            background: #2d2d2d;
-            box-shadow: 0 1px 3px rgba(255,255,255,0.1);
-        }
-        
-        /* Form Elements */
-        .form-group {
-            margin-bottom: 20px;
-        }
-        
-        label {
-            display: block;
-            margin-bottom: 8px;
-            font-weight: 600;
-            color: #374151;
-        }
-        
-        body.dark-mode label {
-            color: #d1d5db;
-        }
-        
-        input[type="text"],
-        input[type="number"] {
-            width: 100%;
-            padding: 12px;
-            border: 2px solid #d1d5db;
-            border-radius: 8px;
-            font-size: 16px;
-            transition: all 0.2s;
-        }
-        
-        body.dark-mode input {
-            background: #252525;
-            border-color: #404040;
-            color: white;
-        }
-        
-        input:focus {
-            outline: none;
-            border-color: #2563eb;
-        }
-        
-        input.correct {
-            border-color: #10b981 !important;
-            border-width: 3px !important;
-        }
-        
-        input.incorrect {
-            border-color: #ef4444 !important;
-            border-width: 3px !important;
-        }
-        
-        /* Grid */
-        .grid-2 {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 20px;
-        }
-        
-        .grid-4 {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 15px;
-        }
-        
-        /* Stats Card */
-        .stat-card {
-            background: #eff6ff;
-            padding: 20px;
-            border-radius: 10px;
-            text-align: center;
-        }
-        
-        body.dark-mode .stat-card {
-            background: #1e3a5f;
-        }
-        
-        .stat-label {
-            font-size: 12px;
-            color: #2563eb;
-            margin-bottom: 5px;
-        }
-        
-        .stat-value {
-            font-size: 28px;
-            font-weight: bold;
-            color: #1e40af;
-        }
-        
-        body.dark-mode .stat-value {
-            color: #93c5fd;
-        }
-        
-        /* Tab Content */
-        .tab-content {
-            display: none;
-        }
-        
-        .tab-content.active {
-            display: block;
-        }
-        
-        /* Utility */
-        .text-center { text-align: center; }
-        .mt-20 { margin-top: 20px; }
-        .mb-10 { margin-bottom: 10px; }
-        .flex { display: flex; }
-        .gap-10 { gap: 10px; }
-        .items-center { align-items: center; }
-        .justify-between { justify-content: space-between; }
-        
-        /* Status Icons */
-        .status-icon {
-            width: 30px;
-            height: 30px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-        }
-        
-        .icon-success {
-            color: #10b981;
-            font-size: 24px;
-        }
-        
-        .icon-error {
-            color: #ef4444;
-            font-size: 24px;
-        }
-        
-        /* Scrollbar */
-        ::-webkit-scrollbar {
-            width: 10px;
-        }
-        
-        ::-webkit-scrollbar-track {
-            background: #f1f1f1;
-        }
-        
-        body.dark-mode ::-webkit-scrollbar-track {
-            background: #2d2d2d;
-        }
-        
-        ::-webkit-scrollbar-thumb {
-            background: #888;
-            border-radius: 5px;
-        }
-        
-        ::-webkit-scrollbar-thumb:hover {
-            background: #555;
-        }
-    </style>
-</head>
-<body>
-    <div class="header">
-        <div class="header-title">🌐 Subnetting Pro - Windows Desktop</div>
-        <div class="header-buttons">
-            <button class="btn btn-outline" onclick="toggleTheme()">🌙 Theme</button>
-            <button class="btn btn-outline" onclick="showHelp()">❓ Help</button>
-            <button class="btn btn-outline" onclick="closeApp()">✖ Exit</button>
-        </div>
-    </div>
-    
-    <div class="tabs">
-        <div class="tab active" onclick="switchTab('practice')">🎓 Practice</div>
-        <div class="tab" onclick="switchTab('wildcard')">🔄 Wildcard</div>
-        <div class="tab" onclick="switchTab('calculator')">🧮 Calculator</div>
-    </div>
-    
-    <div class="container">
-        <!-- Practice Mode -->
-        <div id="practice" class="tab-content active">
-            <div class="card">
-                <h2 style="margin-bottom: 20px;">Practice Mode</h2>
-                
-                <div class="form-group">
-                    <label>Difficulty</label>
-                    <div class="flex gap-10">
-                        <button class="btn btn-primary" onclick="setDifficulty('easy')">Easy</button>
-                        <button class="btn btn-outline" onclick="setDifficulty('medium')">Medium</button>
-                        <button class="btn btn-outline" onclick="setDifficulty('hard')">Hard</button>
-                    </div>
-                </div>
-                
-                <div class="form-group">
-                    <label>Target Network</label>
-                    <div class="flex gap-10">
-                        <input type="text" id="practice-ip" value="192.168.1.0" style="flex: 1;">
-                        <span style="font-size: 24px; font-weight: bold;">/</span>
-                        <input type="text" id="practice-cidr" value="24" style="width: 80px;">
-                        <button class="btn btn-primary" onclick="generateProblem()">🔄 New</button>
-                    </div>
-                </div>
-                
-                <div class="form-group">
-                    <label>Network Address</label>
-                    <div class="flex gap-10 items-center">
-                        <input type="text" id="field-network" placeholder="•.•.•.•" oninput="handleInput('network')" style="flex: 1;">
-                        <span class="status-icon" id="status-network"></span>
-                        <button class="btn btn-secondary" onclick="checkField('network')" id="check-network" style="display: none;">Check</button>
-                        <button class="btn btn-primary" onclick="showAnswer('network')">Show</button>
-                    </div>
-                </div>
-                
-                <div class="form-group">
-                    <label>First Host</label>
-                    <div class="flex gap-10 items-center">
-                        <input type="text" id="field-firstHost" placeholder="•.•.•.•" oninput="handleInput('firstHost')" style="flex: 1;">
-                        <span class="status-icon" id="status-firstHost"></span>
-                        <button class="btn btn-secondary" onclick="checkField('firstHost')" id="check-firstHost" style="display: none;">Check</button>
-                        <button class="btn btn-primary" onclick="showAnswer('firstHost')">Show</button>
-                    </div>
-                </div>
-                
-                <div class="form-group">
-                    <label>Last Host</label>
-                    <div class="flex gap-10 items-center">
-                        <input type="text" id="field-lastHost" placeholder="•.•.•.•" oninput="handleInput('lastHost')" style="flex: 1;">
-                        <span class="status-icon" id="status-lastHost"></span>
-                        <button class="btn btn-secondary" onclick="checkField('lastHost')" id="check-lastHost" style="display: none;">Check</button>
-                        <button class="btn btn-primary" onclick="showAnswer('lastHost')">Show</button>
-                    </div>
-                </div>
-                
-                <div class="form-group">
-                    <label>Broadcast Address</label>
-                    <div class="flex gap-10 items-center">
-                        <input type="text" id="field-broadcast" placeholder="•.•.•.•" oninput="handleInput('broadcast')" style="flex: 1;">
-                        <span class="status-icon" id="status-broadcast"></span>
-                        <button class="btn btn-secondary" onclick="checkField('broadcast')" id="check-broadcast" style="display: none;">Check</button>
-                        <button class="btn btn-primary" onclick="showAnswer('broadcast')">Show</button>
-                    </div>
-                </div>
-                
-                <div class="grid-2 mt-20">
-                    <button class="btn btn-primary" onclick="showAllAnswers()">👁 Show All</button>
-                    <button class="btn btn-secondary" onclick="checkAllAnswers()">✓ Check All</button>
-                </div>
-            </div>
-        </div>
-        
-        <!-- Calculator Mode -->
-        <div id="calculator" class="tab-content">
-            <div class="card">
-                <h2 style="margin-bottom: 20px;">Subnet Calculator</h2>
-                
-                <div class="form-group">
-                    <label>Host IP Address</label>
-                    <input type="text" id="calc-ip" value="172.16.10.0" oninput="updateCalculator()">
-                </div>
-                
-                <div class="form-group">
-                    <label>CIDR / Mask Bits</label>
-                    <input type="number" id="calc-cidr" value="21" min="8" max="30" oninput="updateCalculator()">
-                </div>
-                
-                <div class="grid-4 mb-10">
-                    <div class="stat-card">
-                        <div class="stat-label">Subnets</div>
-                        <div class="stat-value" id="calc-subnets">32</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-label">Host Bits</div>
-                        <div class="stat-value" id="calc-hostbits">11</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-label">Total Hosts</div>
-                        <div class="stat-value" id="calc-totalhosts">2048</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-label">Usable Hosts</div>
-                        <div class="stat-value" id="calc-usable">2046</div>
-                    </div>
-                </div>
-                
-                <div class="card" style="background: #f9fafb; padding: 20px;">
-                    <div style="margin-bottom: 10px;"><strong>Network:</strong> <span id="calc-network">172.16.0.0</span></div>
-                    <div style="margin-bottom: 10px;"><strong>Subnet Mask:</strong> <span id="calc-mask">255.255.248.0</span></div>
-                    <div style="margin-bottom: 10px;"><strong>Wildcard Mask:</strong> <span id="calc-wildcard">0.0.7.255</span></div>
-                    <div style="margin-bottom: 10px;"><strong>First Host:</strong> <span id="calc-first">172.16.0.1</span></div>
-                    <div style="margin-bottom: 10px;"><strong>Last Host:</strong> <span id="calc-last">172.16.7.254</span></div>
-                    <div><strong>Broadcast:</strong> <span id="calc-broadcast">172.16.7.255</span></div>
-                </div>
-                
-                <div class="grid-2 mt-20">
-                    <button class="btn btn-primary" onclick="prevSubnet()">← Previous Subnet</button>
-                    <button class="btn btn-primary" onclick="nextSubnet()">Next Subnet →</button>
-                </div>
-            </div>
-        </div>
-        
-        <!-- Wildcard Mode -->
-        <div id="wildcard" class="tab-content">
-            <div class="card">
-                <h2 style="margin-bottom: 20px;">Wildcard Mode</h2>
-                <p style="background: #dbeafe; padding: 15px; border-radius: 8px; margin-bottom: 20px; color: #1e40af;">
-                    ℹ️ Wildcard masks are inverse of subnet masks, used in ACLs and routing protocols
-                </p>
-                
-                <div class="form-group">
-                    <label>Network Address</label>
-                    <div class="flex gap-10">
-                        <input type="text" id="wildcard-ip" value="192.168.10.0" style="flex: 1;">
-                        <span style="font-size: 24px; font-weight: bold;">/</span>
-                        <input type="text" id="wildcard-cidr" value="27" style="width: 80px;">
-                        <button class="btn btn-primary" onclick="generateWildcardProblem()">🔄 New</button>
-                    </div>
-                </div>
-                
-                <div class="form-group">
-                    <label>Wildcard Mask</label>
-                    <div class="flex gap-10 items-center">
-                        <input type="text" id="wildcard-mask" placeholder="•.•.•.•" style="flex: 1;">
-                        <span class="status-icon" id="wildcard-mask-status"></span>
-                        <button class="btn btn-primary" onclick="showWildcardAnswer('mask')">Show</button>
-                    </div>
-                </div>
-                
-                <div class="form-group">
-                    <label>First Usable IP</label>
-                    <div class="flex gap-10 items-center">
-                        <input type="text" id="wildcard-first" placeholder="•.•.•.•" style="flex: 1;">
-                        <span class="status-icon" id="wildcard-first-status"></span>
-                        <button class="btn btn-primary" onclick="showWildcardAnswer('first')">Show</button>
-                    </div>
-                </div>
-                
-                <div class="form-group">
-                    <label>Last Usable IP</label>
-                    <div class="flex gap-10 items-center">
-                        <input type="text" id="wildcard-last" placeholder="•.•.•.•" style="flex: 1;">
-                        <span class="status-icon" id="wildcard-last-status"></span>
-                        <button class="btn btn-primary" onclick="showWildcardAnswer('last')">Show</button>
-                    </div>
-                </div>
-                
-                <div class="form-group">
-                    <label>Block Size (Total IPs)</label>
-                    <div class="flex gap-10 items-center">
-                        <input type="text" id="wildcard-block" placeholder="0" style="flex: 1;">
-                        <span class="status-icon" id="wildcard-block-status"></span>
-                        <button class="btn btn-primary" onclick="showWildcardAnswer('block')">Show</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
 
-    <script>
-        // Subnet Math Library (inline for HTA)
-        const SubnetMath = {
-            ipToNumber: function(ip) {
-                const parts = ip.split('.').map(Number);
-                return (parts[0] << 24 | parts[1] << 16 | parts[2] << 8 | parts[3]) >>> 0;
-            },
-            
-            numberToIp: function(num) {
-                return [
-                    (num >>> 24) & 0xff,
-                    (num >>> 16) & 0xff,
-                    (num >>> 8) & 0xff,
-                    num & 0xff
-                ].join('.');
-            },
-            
-            isValidIp: function(ip) {
-                const parts = ip.split('.');
-                if (parts.length !== 4) return false;
-                return parts.every(function(part) {
-                    const num = parseInt(part, 10);
-                    return !isNaN(num) && num >= 0 && num <= 255;
-                });
-            },
-            
-            cidrToMask: function(cidr) {
-                const mask = ~((1 << (32 - cidr)) - 1);
-                return this.numberToIp(mask >>> 0);
-            },
-            
-            cidrToWildcard: function(cidr) {
-                const wildcardNum = (1 << (32 - cidr)) - 1;
-                return this.numberToIp(wildcardNum >>> 0);
-            },
-            
-            getNetworkAddress: function(ip, cidr) {
-                const ipNum = this.ipToNumber(ip);
-                const maskNum = ~((1 << (32 - cidr)) - 1) >>> 0;
-                const networkNum = (ipNum & maskNum) >>> 0;
-                return this.numberToIp(networkNum);
-            },
-            
-            getBroadcastAddress: function(network, cidr) {
-                const networkNum = this.ipToNumber(network);
-                const hostBits = 32 - cidr;
-                const broadcastNum = (networkNum | ((1 << hostBits) - 1)) >>> 0;
-                return this.numberToIp(broadcastNum);
-            },
-            
-            getFirstHost: function(network) {
-                const networkNum = this.ipToNumber(network);
-                return this.numberToIp((networkNum + 1) >>> 0);
-            },
-            
-            getLastHost: function(broadcast) {
-                const broadcastNum = this.ipToNumber(broadcast);
-                return this.numberToIp((broadcastNum - 1) >>> 0);
-            },
-            
-            getIpClass: function(ip) {
-                const firstOctet = parseInt(ip.split('.')[0], 10);
-                if (firstOctet >= 1 && firstOctet <= 126) return 'A';
-                if (firstOctet >= 128 && firstOctet <= 191) return 'B';
-                if (firstOctet >= 192 && firstOctet <= 223) return 'C';
-                if (firstOctet >= 224 && firstOctet <= 239) return 'D';
-                return 'E';
-            },
-            
-            calculateSubnetInfo: function(ip, cidr) {
-                const network = this.getNetworkAddress(ip, cidr);
-                const broadcast = this.getBroadcastAddress(network, cidr);
-                const firstHost = this.getFirstHost(network);
-                const lastHost = this.getLastHost(broadcast);
-                const mask = this.cidrToMask(cidr);
-                const wildcard = this.cidrToWildcard(cidr);
-                const hostBits = 32 - cidr;
-                const totalHosts = Math.pow(2, hostBits);
-                const usableHosts = Math.max(0, totalHosts - 2);
-                
-                return {
-                    network: network,
-                    firstHost: firstHost,
-                    lastHost: lastHost,
-                    broadcast: broadcast,
-                    mask: mask,
-                    wildcard: wildcard,
-                    cidr: cidr,
-                    totalHosts: totalHosts,
-                    usableHosts: usableHosts,
-                    classType: this.getIpClass(ip),
-                    maskBits: cidr,
-                    hostBits: hostBits
-                };
-            },
-            
-            getNextSubnet: function(network, cidr) {
-                const networkNum = this.ipToNumber(network);
-                const subnetSize = Math.pow(2, 32 - cidr);
-                const nextNum = (networkNum + subnetSize) >>> 0;
-                return this.numberToIp(nextNum);
-            },
-            
-            getPreviousSubnet: function(network, cidr) {
-                const networkNum = this.ipToNumber(network);
-                const subnetSize = Math.pow(2, 32 - cidr);
-                const prevNum = (networkNum - subnetSize) >>> 0;
-                return this.numberToIp(prevNum);
-            },
-            
-            generateRandomIp: function(difficulty) {
-                const configs = {
-                    easy: [{cidr: 24, cls: 'C'}, {cidr: 16, cls: 'B'}],
-                    medium: [{cidr: 27, cls: 'C'}, {cidr: 26, cls: 'C'}, {cidr: 21, cls: 'B'}],
-                    hard: [{cidr: 28, cls: 'C'}, {cidr: 29, cls: 'C'}, {cidr: 19, cls: 'B'}]
-                };
-                
-                const config = configs[difficulty][Math.floor(Math.random() * configs[difficulty].length)];
-                
-                let firstOctet;
-                if (config.cls === 'A') {
-                    firstOctet = Math.floor(Math.random() * 126) + 1;
-                } else if (config.cls === 'B') {
-                    firstOctet = Math.floor(Math.random() * 64) + 128;
-                } else {
-                    firstOctet = Math.floor(Math.random() * 32) + 192;
-                }
-                
-                const ip = firstOctet + '.' + Math.floor(Math.random() * 256) + '.' + Math.floor(Math.random() * 256) + '.' + Math.floor(Math.random() * 256);
-                
-                return {ip: ip, cidr: config.cidr};
-            }
-        };
-        
-        // Global variables
-        var currentTab = 'practice';
-        var currentDifficulty = 'easy';
-        var practiceAnswers = null;
-        var wildcardAnswers = null;
-        var isDarkMode = false;
-        
-        // Initialize
-        window.onload = function() {
-            generateProblem();
-            generateWildcardProblem();
-            updateCalculator();
-        };
-        
-        // Tab switching
-        function switchTab(tab) {
-            currentTab = tab;
-            
-            var tabs = document.querySelectorAll('.tab');
-            for (var i = 0; i < tabs.length; i++) {
-                tabs[i].classList.remove('active');
-            }
-            
-            var contents = document.querySelectorAll('.tab-content');
-            for (var i = 0; i < contents.length; i++) {
-                contents[i].classList.remove('active');
-            }
-            
-            event.target.classList.add('active');
-            document.getElementById(tab).classList.add('active');
-        }
-        
-        // Theme toggle
-        function toggleTheme() {
-            isDarkMode = !isDarkMode;
-            document.body.classList.toggle('dark-mode');
-        }
-        
-        // Practice mode functions
-        function setDifficulty(diff) {
-            currentDifficulty = diff;
-            generateProblem();
-        }
-        
-        function generateProblem() {
-            var problem = SubnetMath.generateRandomIp(currentDifficulty);
-            document.getElementById('practice-ip').value = problem.ip;
-            document.getElementById('practice-cidr').value = problem.cidr;
-            
-            practiceAnswers = SubnetMath.calculateSubnetInfo(problem.ip, problem.cidr);
-            
-            var fields = ['network', 'firstHost', 'lastHost', 'broadcast'];
-            for (var i = 0; i < fields.length; i++) {
-                var field = fields[i];
-                document.getElementById('field-' + field).value = '';
-                document.getElementById('field-' + field).className = '';
-                document.getElementById('status-' + field).innerHTML = '';
-                document.getElementById('check-' + field).style.display = 'none';
-            }
-        }
-        
-        function handleInput(field) {
-            var value = document.getElementById('field-' + field).value;
-            document.getElementById('check-' + field).style.display = value.trim() ? 'inline-block' : 'none';
-            document.getElementById('field-' + field).classList.remove('correct', 'incorrect');
-            document.getElementById('status-' + field).innerHTML = '';
-        }
-        
-        function checkField(field) {
-            var userValue = document.getElementById('field-' + field).value.trim();
-            var correctValue = practiceAnswers[field];
-            var isCorrect = userValue === correctValue;
-            
-            var input = document.getElementById('field-' + field);
-            var status = document.getElementById('status-' + field);
-            
-            if (isCorrect) {
-                input.classList.add('correct');
-                input.classList.remove('incorrect');
-                status.innerHTML = '<span class="icon-success">✓</span>';
-            } else {
-                input.classList.add('incorrect');
-                input.classList.remove('correct');
-                status.innerHTML = '<span class="icon-error">✗</span>';
-            }
-        }
-        
-        function showAnswer(field) {
-            document.getElementById('field-' + field).value = practiceAnswers[field];
-            document.getElementById('field-' + field).classList.add('correct');
-            document.getElementById('status-' + field).innerHTML = '<span class="icon-success">✓</span>';
-            document.getElementById('check-' + field).style.display = 'none';
-        }
-        
-        function showAllAnswers() {
-            var fields = ['network', 'firstHost', 'lastHost', 'broadcast'];
-            for (var i = 0; i < fields.length; i++) {
-                showAnswer(fields[i]);
-            }
-        }
-        
-        function checkAllAnswers() {
-            var fields = ['network', 'firstHost', 'lastHost', 'broadcast'];
-            for (var i = 0; i < fields.length; i++) {
-                if (document.getElementById('field-' + fields[i]).value.trim()) {
-                    checkField(fields[i]);
-                }
-            }
-        }
-        
-        // Calculator functions
-        function updateCalculator() {
-            var ip = document.getElementById('calc-ip').value;
-            var cidr = parseInt(document.getElementById('calc-cidr').value, 10);
-            
-            if (!SubnetMath.isValidIp(ip) || isNaN(cidr) || cidr < 8 || cidr > 30) return;
-            
-            var info = SubnetMath.calculateSubnetInfo(ip, cidr);
-            
-            var defaultCidr = info.classType === 'A' ? 8 : info.classType === 'B' ? 16 : 24;
-            var subnets = Math.pow(2, Math.max(0, info.cidr - defaultCidr));
-            
-            document.getElementById('calc-subnets').textContent = subnets;
-            document.getElementById('calc-hostbits').textContent = info.hostBits;
-            document.getElementById('calc-totalhosts').textContent = info.totalHosts;
-            document.getElementById('calc-usable').textContent = info.usableHosts;
-            document.getElementById('calc-network').textContent = info.network;
-            document.getElementById('calc-mask').textContent = info.mask;
-            document.getElementById('calc-wildcard').textContent = info.wildcard;
-            document.getElementById('calc-first').textContent = info.firstHost;
-            document.getElementById('calc-last').textContent = info.lastHost;
-            document.getElementById('calc-broadcast').textContent = info.broadcast;
-        }
-        
-        function prevSubnet() {
-            var ip = document.getElementById('calc-ip').value;
-            var cidr = parseInt(document.getElementById('calc-cidr').value, 10);
-            var info = SubnetMath.calculateSubnetInfo(ip, cidr);
-            var prev = SubnetMath.getPreviousSubnet(info.network, cidr);
-            document.getElementById('calc-ip').value = prev;
-            updateCalculator();
-        }
-        
-        function nextSubnet() {
-            var ip = document.getElementById('calc-ip').value;
-            var cidr = parseInt(document.getElementById('calc-cidr').value, 10);
-            var info = SubnetMath.calculateSubnetInfo(ip, cidr);
-            var next = SubnetMath.getNextSubnet(info.network, cidr);
-            document.getElementById('calc-ip').value = next;
-            updateCalculator();
-        }
-        
-        // Wildcard functions
-        function generateWildcardProblem() {
-            var problem = SubnetMath.generateRandomIp(currentDifficulty);
-            document.getElementById('wildcard-ip').value = problem.ip;
-            document.getElementById('wildcard-cidr').value = problem.cidr;
-            
-            wildcardAnswers = SubnetMath.calculateSubnetInfo(problem.ip, problem.cidr);
-            
-            document.getElementById('wildcard-mask').value = '';
-            document.getElementById('wildcard-first').value = '';
-            document.getElementById('wildcard-last').value = '';
-            document.getElementById('wildcard-block').value = '';
-        }
-        
-        function showWildcardAnswer(field) {
-            var value;
-            if (field === 'mask') value = wildcardAnswers.wildcard;
-            else if (field === 'first') value = wildcardAnswers.firstHost;
-            else if (field === 'last') value = wildcardAnswers.lastHost;
-            else if (field === 'block') value = wildcardAnswers.totalHosts.toString();
-            
-            document.getElementById('wildcard-' + field).value = value;
-            document.getElementById('wildcard-' + field + '-status').innerHTML = '<span class="icon-success">✓</span>';
-        }
-        
-        // Utility functions
-        function showHelp() {
-            alert('Subnetting Pro - Windows Desktop Application\n\n' +
-                  'Features:\n' +
-                  '• Practice Mode: Test your subnetting skills\n' +
-                  '• Wildcard Mode: Learn wildcard masks\n' +
-                  '• Calculator Mode: Calculate subnets instantly\n\n' +
-                  'Key Terms:\n' +
-                  '• Network: First IP in subnet\n' +
-                  '• First Host: First usable IP\n' +
-                  '• Last Host: Last usable IP\n' +
-                  '• Broadcast: Last IP in subnet\n' +
-                  '• Wildcard: Inverse of subnet mask\n\n' +
-                  'Tips:\n' +
-                  '• Higher CIDR = Smaller subnet\n' +
-                  '• Usable hosts = 2^(32-CIDR) - 2\n' +
-                  '• Practice from Easy to Hard difficulty');
-        }
-        
         function closeApp() {
             if (confirm('Exit Subnetting Pro?')) {
                 window.close();
