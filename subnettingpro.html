@@ -1753,7 +1753,12 @@
 
         function updateCalculator() {
           const info = getCalculatorInfo();
-          if (!info) return;
+          if (!info) {
+            ['calc-class','calc-subnets','calc-hostbits','calc-totalhosts','calc-usablehosts','calc-network','calc-mask','calc-wildcard','calc-firsthost','calc-lasthost','calc-broadcast','calc-binary-ip','calc-binary-mask','calc-binary-network'].forEach(id => {
+              document.getElementById(id).textContent = '—';
+            });
+            return;
+          }
           document.getElementById('calc-class').textContent = `Class ${info.classType}`;
           const defaultCidr = info.classType === 'A' ? 8 : info.classType === 'B' ? 16 : 24;
           const subnets = Math.pow(2, Math.max(0, info.cidr - defaultCidr));
@@ -1778,7 +1783,7 @@
         function getCalculatorInfo() {
           const ip = document.getElementById('calc-ip').value;
           const cidr = parseInt(document.getElementById('calc-cidr').value, 10);
-          if (!SubnetMath.isValidIp(ip) || isNaN(cidr) || cidr < 8 || cidr > 30) return null;
+          if (!SubnetMath.isValidIp(ip) || isNaN(cidr) || cidr < 0 || cidr > 32) return null;
           return SubnetMath.calculateSubnetInfo(ip, cidr);
         }
 

@@ -760,8 +760,9 @@
         const SubnetMath = {
           // Convert IP string to 32-bit number
           ipToNumber(ip) {
-            const parts = ip.split('.').map(Number);
-            return (parts[0] << 24 | parts[1] << 16 | parts[2] << 8 | parts[3]) >>> 0;
+            const parts = ip.trim().split('.');
+            if (parts.length !== 4) throw new Error('Invalid IP format');
+            return parts.reduce((acc, octet) => (acc << 8) + Number(octet), 0) >>> 0;
           },
 
           // Convert 32-bit number to IP string
@@ -776,51 +777,60 @@
 
           // Validate IP address
           isValidIp(ip) {
-            const parts = ip.split('.');
-            if (parts.length !== 4) return false;
-            return parts.every(part => {
-              const num = parseInt(part, 10);
-              return !isNaN(num) && num >= 0 && num <= 255;
-            });
+            if (typeof ip !== 'string') return false;
+            const regex = /^(25[0-5]|2[0-4]\d|1?\d{1,2})\.(25[0-5]|2[0-4]\d|1?\d{1,2})\.(25[0-5]|2[0-4]\d|1?\d{1,2})\.(25[0-5]|2[0-4]\d|1?\d{1,2})$/;
+            return regex.test(ip.trim());
           },
 
           // Calculate subnet mask from CIDR
           cidrToMask(cidr) {
-            const mask = ~((1 << (32 - cidr)) - 1);
-            return this.numberToIp(mask >>> 0);
+            cidr = Number(cidr);
+            if (isNaN(cidr) || cidr < 0 || cidr > 32) return null;
+            if (cidr === 0) return '0.0.0.0';
+            return this.numberToIp((0xFFFFFFFF << (32 - cidr)) >>> 0);
           },
 
           // Calculate wildcard mask from CIDR
           cidrToWildcard(cidr) {
-            const wildcardNum = (1 << (32 - cidr)) - 1;
-            return this.numberToIp(wildcardNum >>> 0);
+            cidr = Number(cidr);
+            if (isNaN(cidr) || cidr < 0 || cidr > 32) return null;
+            const maskNum = cidr === 0 ? 0 : (0xFFFFFFFF << (32 - cidr)) >>> 0;
+            return this.numberToIp((~maskNum) >>> 0);
           },
 
           // Get network address
           getNetworkAddress(ip, cidr) {
+            if (!this.isValidIp(ip)) throw new Error('Invalid IP');
+            cidr = Number(cidr);
+            if (isNaN(cidr) || cidr < 0 || cidr > 32) throw new Error('Invalid CIDR');
             const ipNum = this.ipToNumber(ip);
-            const maskNum = ~((1 << (32 - cidr)) - 1) >>> 0;
+            const maskNum = cidr === 0 ? 0 : (0xFFFFFFFF << (32 - cidr)) >>> 0;
             const networkNum = (ipNum & maskNum) >>> 0;
             return this.numberToIp(networkNum);
           },
 
           // Get broadcast address
           getBroadcastAddress(network, cidr) {
+            if (!this.isValidIp(network)) throw new Error('Invalid IP');
+            cidr = Number(cidr);
+            if (isNaN(cidr) || cidr < 0 || cidr > 32) throw new Error('Invalid CIDR');
             const networkNum = this.ipToNumber(network);
-            const hostBits = 32 - cidr;
-            const broadcastNum = (networkNum | ((1 << hostBits) - 1)) >>> 0;
+            const maskNum = cidr === 0 ? 0 : (0xFFFFFFFF << (32 - cidr)) >>> 0;
+            const broadcastNum = (networkNum | (~maskNum)) >>> 0;
             return this.numberToIp(broadcastNum);
           },
 
           // Get first usable host
-          getFirstHost(network) {
+          getFirstHost(network, cidr) {
             const networkNum = this.ipToNumber(network);
+            if (Number(cidr) >= 31) return this.numberToIp(networkNum);
             return this.numberToIp((networkNum + 1) >>> 0);
           },
 
           // Get last usable host
-          getLastHost(broadcast) {
+          getLastHost(broadcast, cidr) {
             const broadcastNum = this.ipToNumber(broadcast);
+            if (Number(cidr) >= 31) return this.numberToIp(broadcastNum);
             return this.numberToIp((broadcastNum - 1) >>> 0);
           },
 
@@ -836,15 +846,17 @@
 
           // Calculate complete subnet info
           calculateSubnetInfo(ip, cidr) {
+            cidr = Number(cidr);
+            if (!this.isValidIp(ip) || isNaN(cidr) || cidr < 0 || cidr > 32) return null;
             const network = this.getNetworkAddress(ip, cidr);
             const broadcast = this.getBroadcastAddress(network, cidr);
-            const firstHost = this.getFirstHost(network);
-            const lastHost = this.getLastHost(broadcast);
+            const firstHost = this.getFirstHost(network, cidr);
+            const lastHost = this.getLastHost(broadcast, cidr);
             const mask = this.cidrToMask(cidr);
             const wildcard = this.cidrToWildcard(cidr);
             const hostBits = 32 - cidr;
             const totalHosts = Math.pow(2, hostBits);
-            const usableHosts = Math.max(0, totalHosts - 2);
+            const usableHosts = cidr >= 31 ? (cidr === 31 ? 2 : 1) : Math.max(0, totalHosts - 2);
             
             return {
               network,
@@ -1306,7 +1318,12 @@
 
         function updateCalculator() {
           const info = getCalculatorInfo();
-          if (!info) return;
+          if (!info) {
+            ['calc-class','calc-subnets','calc-hostbits','calc-totalhosts','calc-usablehosts','calc-network','calc-mask','calc-wildcard','calc-firsthost','calc-lasthost','calc-broadcast','calc-binary-ip','calc-binary-mask','calc-binary-network'].forEach(id => {
+              document.getElementById(id).textContent = '—';
+            });
+            return;
+          }
           
           // Update class badge
           document.getElementById('calc-class').textContent = `Class ${info.classType}`;
@@ -1338,7 +1355,7 @@
           const ip = document.getElementById('calc-ip').value;
           const cidr = parseInt(document.getElementById('calc-cidr').value, 10);
           
-          if (!SubnetMath.isValidIp(ip) || isNaN(cidr) || cidr < 8 || cidr > 30) {
+          if (!SubnetMath.isValidIp(ip) || isNaN(cidr) || cidr < 0 || cidr > 32) {
             return null;
           }
           
